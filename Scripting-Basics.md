@@ -36,3 +36,9 @@ c=2;
 return a*b+c;", new Dictionary<string,object>());
 ```
 
+With the Dictionary, you can pass in values, you want to use in the Script. All objects can be used the same way, you would use them in c# with one exception. If you pass a `System.Reflection.Type`, you can use it like you would use the class it describes in c#.
+```csharp
+ExpressionParser.Parse(@"Console.WriteLine(""Hello World!"")", new Dictionary<string,object>{
+ {"Console", typeof(System.Console)}
+});
+```
