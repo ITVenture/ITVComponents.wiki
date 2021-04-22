@@ -59,7 +59,7 @@ Both methods (Parse and ParseBlock) have 2 more overloads:
 
 Let's take a look at the overload with the object implicitContext. Assume that you have an object that implements the following interface:
 ```csharp
-public interface Fubar
+public interface IFubar
 {
   string Pattern {get;set;}
   int Position{get;set;}
@@ -105,3 +105,120 @@ using (var context = ExpressionParser.BeginRepl(new Dictionary<string,object>(),
 }
 ```
 This, of course is not really a viable interpreter, as it will crash as soon, as you will enter an invalid expression, but you get the idea..
+
+
+### ExternalMethodHelper (and used attributes)
+
+Assume, your system has an object, on which the user must have the possibility, to perform a specific operation. But the object is security relevant to your application and you don't want the user to be able to tamper it in any way.
+One possibility would be, to write a decorator for your object, that enables the user to exactly, what it's supposed  to do. 
+Another possibility is, to use an external method.
+Let's say, you have a class
+```csharp
+public class SomeControllerObjectNotForTheUser
+{
+  //... lots of code, that must not be exposed to the user
+  public void TheOneMethodTheUserMayPerform(string someArgument)
+  {
+    Console.WriteLine("User has called the one method!");
+  }
+}
+```
+To Decorate this method, you create a static class, let's call it UserMethods
+```csharp
+  public static class UserMethods
+  {
+    public static void TheOneMethodTheUserMayPerform(SomeControllerObjectNotForTheUser target, string someArgument)
+    {
+      target.TheOneMethodTheUserMayPerform(someArgument);
+    }
+  }
+```
+That's the basic decorator, that will allow you to call only that one method, but you still need the instance of the object, to perform this operation. Let's decorate our method with some attributes..
+```csharp
+  public static class UserMethods
+  {
+    [ExternalMethod]
+    public static void TheOneMethodTheUserMayPerform([DefaultParameter(FixtureName="mySystemObject")]SomeControllerObjectNotForTheUser target, string someArgument)
+    {
+      target.TheOneMethodTheUserMayPerform(someArgument);
+    }
+  }
+```
+- The ExternalMethodAttribute marks a static method as callable directly from the scripting, if all defaultparameters are available
+  - It also contains a public Property MappedMethodName that can be assigned, if you want to expose the method with a different name
+- The DefaultParameterAttribute instructs the ExternalMethodHelper, to enrich the passed arguments from the scripts with some hidden fixture objects you can pass separately.
+
+OK, but how will that thing come to my script?
+Firstly, you need to register your external method in the ScriptHelper by calling
+```csharp
+ExternalMethodHelper.RegisterClass(typeof(UserMethods));
+```
+this method should be calld only once per class, but there's not exception if it's called multiple times, it will simply ignore them and log an error, if you have logging enabled.
+To use this method, you do the following, and it doesn't matter, if you use Parse, ParseBlock or BeginRepl. 
+Remember the callback, we used above for the BeginRepl call?
+```csharp
+a =>DefaultCallbacks.PrepareDefaultCallbacks(a.Scope, a.ReplSession)
+```
+change it to
+```
+a =>{
+DefaultCallbacks.PrepareDefaultCallbacks(a.Scope, a.ReplSession);
+ExternalMethodHelper.PrepareExpressionVariables(a.Scope, new Dictionary<string,object>{{"mySystemObject", myNonUserObject}});
+}
+```
+Inside your Script/Expression, you just write `TheOneMethodTheUserMayPerform("SomeArgumentText")` and the method call will automatically enriched with your private object.
+If you have a method, that has all parameters decorated with DefaultParameterAttribute, you can treat it like a variable.
+Let's say you have the method
+```csharp
+[ExternalMethod(MappedMethodName="SomeSharedId")]
+    public static void GetSomeIdYouWantToShare([DefaultParameter(FixtureName="mySystemObject")]SomeControllerObjectNotForTheUser target)
+    {
+      target.TheSharedIdOfHiddenObj;
+    }
+```
+you could access it in your script, by simply saying
+`fooVariable = SomeSharedId`
+
+### ScriptFile<TOutput>
+Let's say, you want your script to be located somewhere in your fileSystem. Of course, you could load it by yourself and execute it by calling ParseBlock.
+But there's a much more elegant way, that also provides an exciting feature. But one step after another.
+To Load a script from a file or a stream, you simply call
+`var tmp = ScriptFile<string>.FromFile("myScriptFile.its");` or `var tmp = ScriptFile<string>.FromStream(myStreamPointingToAScript);` respectively.
+After being initialized, use it in the same manner, as the ParseExpression/ParseBlock calls of ExpressionParser. There is no overload for implicitContext, but you can run the script by saying
+```csharp
+var response = tmp.Execute(new Dictionary<string,object>(), a =>DefaultCallbacks.PrepareDefaultCallbacks(a.Scope, a.ReplSession));
+```
+
+Maybe, you want the user to stick to some conventions, even when implementing only a dynamic module for your application. So, you define an interface. 
+Let's recycle the Interface from above
+```csharp
+public interface IFubar
+{
+  string Pattern {get;set;}
+  int Position{get;set;}
+  decimal Price{get;set;}
+  string FormatValues();
+}
+```
+now, try the following:
+```csharp
+var tmp = ScriptFile<IFubar>.FromFile("myFubarScript.its");
+var implementation= tmp.Execute(new Dictionary<string,object>(), a =>DefaultCallbacks.PrepareDefaultCallbacks(a.Scope, a.ReplSession));
+implementation.Pattern= "{0}->{1}. That is a test-string";
+implementation.Position = 13;
+implementation.Price = 3.99M;
+Console.WriteLine(implementation.FormatValues());
+```
+
+now put this in your 'MyFubarScript.its':
+```javascript
+return {
+  string: 'System.String',
+  Pattern: "",
+  Position: 0,
+  Price: 0M,
+  FormatValues: function(){
+    return string.Format(Pattern,Position,Price);
+  }
+};
+```
