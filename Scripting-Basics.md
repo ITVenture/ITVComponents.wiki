@@ -223,3 +223,5 @@ return {
 };
 ```
 
+## Conclusion
+So that's about the basic usage of the Scriping engine. Find more information under "Scripting Tips & Tricks" or see "Scripting Syntax" for a Syntax reference of the CScript Language.
