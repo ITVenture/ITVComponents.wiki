@@ -10,12 +10,12 @@ The [ITVComponents.Scripting CScript NUget Package](https://www.nuget.org/packag
 The Syntax that is used by the scripting is derived from JavaScript, but it has some useful extensions for the .Net Context.
 
 The most special features of the Language are:
-- Execution of single expressions like `'System.Console'.WriteLine("Hello World!")`
 - Subscribe Events (or callbacks) of regular .Net objects with interpreted functions
 - Implement Interfaces with interpreted code
 - Load types dynamically from any accessible assembly
 - Switch between native compiled and interpreted code and share objects.
 - Use multiple native script configurations (with used assemblies/namespaces) to run your native code.
+Langauge Features and Syntax is discussed in a separate article (see "Scripting Syntax")
 
 ## Used classes
 From code you will use the following classes:
